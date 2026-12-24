@@ -1,0 +1,20 @@
+{
+ "name": "NDT TECH School",
+ "short_name": "NDT School",
+ "start_url": "/",
+ "display": "standalone",
+ "background_color": "#f1f4f9",
+ "theme_color": "#0f2f6e",
+ "icons": [
+  {
+   "src": "/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

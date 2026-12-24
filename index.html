@@ -43,6 +43,9 @@ const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${
 const empty=(n,t)=>`<div class="card empty">${icon(n)}${t}</div>`;
 const nav=document.getElementById('nav');
 const subjects=async()=>(await rows(sb.from('subjects').select('*').order('name'))).map(x=>x.name);
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const timetable=async course=>{const t=await rows(sb.from('physical_classes').select('*'));t.sort((a,b)=>a.class_name.localeCompare(b.class_name)||DAYS.indexOf(a.day)-DAYS.indexOf(b.day)||a.start_time.localeCompare(b.start_time));
+  return '<div class="card"><h2>Physical classes (weekly)</h2>'+(t.length?`<table><tr><th>Day and time</th><th>Subject</th><th>Venue</th></tr>${t.map(x=>`<tr><td>${esc(x.day)}<br>${esc(x.start_time.slice(0,5))}</td><td>${esc(x.subject)}${course?`<br><small>${esc(x.class_name)}</small>`:''}</td><td>${esc(x.venue)}</td></tr>`).join('')}</table>`:'No physical classes scheduled yet.')+'</div>'};
 const rows=async q=>{const {data,error}=await q;if(error)throw error;return data};
 const fn=async body=>{const {data,error}=await sb.functions.invoke('accounts',{body});if(error){let m;try{m=(await error.context.json()).error}catch(e){}throw new Error(m||'Could not reach the server.')}return data};
 const grade=s=>s>=70?'A':s>=60?'B':s>=50?'C':s>=45?'D':s>=40?'E':'F';
@@ -76,7 +79,7 @@ async function student(){
   if(tab==='Subjects')h+=`<div class="card"><table>${(await subjects()).map(n=>`<tr><td>${esc(n)}</td></tr>`).join('')}</table></div>`;
   if(tab==='Results'){const r=await rows(sb.from('results').select('*').eq('student_id',me.id).order('term'));
     h+=!r.length?empty('Results','No results yet.'):`<div class="card"><table><tr><th>Term</th><th>Subject</th><th>Score</th><th>Grade</th></tr>${r.map(x=>`<tr><td>${esc(x.term)}</td><td>${esc(x.subject)}</td><td>${x.score}</td><td>${grade(x.score)}</td></tr>`).join('')}</table></div>`}
-  if(tab==='Classes'){const c=await rows(sb.from('classes').select('*'));h+=c.map(x=>`<div class="card"><b>${esc(x.subject)}</b><br>${esc(x.platform)} · ${esc(x.schedule)}<br><a class="join" href="${esc(x.url)}" target="_blank" rel="noopener">Join class</a></div>`).join('')||empty('Classes','No online classes yet.')}
+  if(tab==='Classes'){const c=await rows(sb.from('classes').select('*'));h+=await timetable();h+='<h2>Online classes</h2>';h+=c.map(x=>`<div class="card"><b>${esc(x.subject)}</b><br>${esc(x.platform)} · ${esc(x.schedule)}<br><a class="join" href="${esc(x.url)}" target="_blank" rel="noopener">Join class</a></div>`).join('')||empty('Classes','No online classes yet.')}
   if(tab==='Assignments'){const [a,s]=await Promise.all([rows(sb.from('assignments').select('*').order('due')),rows(sb.from('submissions').select('*').eq('student_id',me.id))]);
     h+=a.map(x=>{const mine=s.find(y=>y.assignment_id===x.id);return form('answer',esc(x.subject),`<p>${esc(x.question)}<br>Due ${esc(x.due)}</p><input type="hidden" name="id" value="${x.id}"><label>Your answer<textarea name="answer" rows="4" maxlength="5000" required>${esc(mine?.answer)}</textarea></label>`,mine?'Update answer':'Submit')}).join('')||empty('Assignments','No assignments yet.')}
   if(tab==='News'){const n=await rows(sb.from('announcements').select('*').order('created_at',{ascending:false}));h+=n.map(x=>`<div class="card">${esc(x.message)}</div>`).join('')||empty('News','No announcements yet.')}
@@ -89,7 +92,7 @@ async function staff(){
   const s=await rows(sb.from('profiles').select('*').eq('role','student').order('reg_no'));
   if(tab==='Students')h+=s.map(x=>`<div class="card"><b>${esc(x.full_name)}</b><br>${esc(x.reg_no)} · ${esc(x.class_name)} · ${esc(x.phone)}<br>${x.approved?'Approved':'Waiting for approval'}<br><button data-approve="${x.id}" data-v="${!x.approved}">${x.approved?'Remove approval':'Approve'}</button><button class="alt" data-reset="${x.id}">Reset password</button></div>`).join('')||empty('Students','No students yet.');
   if(tab==='Results')h+=s.length?form('result','Post a result',select('student_id','Student',s.map(x=>[x.id,`${x.full_name} (${x.reg_no})`]))+input('term','Term and session','text','placeholder="1st Term 2026/2027"')+select('subject','Subject',subs)+input('score','Score (0 to 100)','number','min="0" max="100"'),'Save result'):empty('Students','No students yet.');
-  if(tab==='Classes')h+=form('class','Add online class',select('class_name','Course',CLASSES)+select('subject','Subject',subs)+select('platform','Platform',['Zoom','Google Classroom','Google Meet','Microsoft Teams'])+input('url','Class link (https://…)','url','pattern="https://.*"')+input('schedule','Day and time'),'Add class');
+  if(tab==='Classes')h+=form('physical','Weekly physical class',select('class_name','Course',CLASSES)+select('subject','Subject',subs)+select('day','Day',DAYS)+input('start_time','Start time','time')+input('venue','Venue (room or lab)'),'Save class')+await timetable(true)+form('class','Add online class',select('class_name','Course',CLASSES)+select('subject','Subject',subs)+select('platform','Platform',['Zoom','Google Classroom','Google Meet','Microsoft Teams'])+input('url','Class link (https://…)','url','pattern="https://.*"')+input('schedule','Day and time'),'Add class');
   if(tab==='Assignments'){const [a,sub]=await Promise.all([rows(sb.from('assignments').select('*').order('due')),rows(sb.from('submissions').select('*'))]);
     h+=form('task','New assignment',select('class_name','Course',CLASSES)+select('subject','Subject',subs)+input('question','Question')+input('due','Due date','date'),'Post assignment')+a.map(x=>`<div class="card"><b>${esc(x.class_name)} · ${esc(x.subject)}</b><br>${esc(x.question)}${sub.filter(y=>y.assignment_id===x.id).map(y=>`<p><b>${esc(s.find(p=>p.id===y.student_id)?.full_name)}</b>: ${esc(y.answer)}</p>`).join('')}</div>`).join('')}
   if(tab==='News')h+=form('news','Announcement',input('message','Message'),'Publish');
@@ -116,8 +119,8 @@ app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset
       const r=await fn({action:'change',username:d.username,password:d.password});
       const {error}=await sb.auth.signInWithPassword({email:`${r.username}@${DOMAIN}`,password:d.password});if(error){await sb.auth.signOut();view='login'}await load()}
     if(kind==='answer'){await rows(sb.from('submissions').upsert({assignment_id:+d.id,student_id:me.id,answer:d.answer,updated_at:new Date().toISOString()}));await load();say('Answer saved.')}
-    const add={result:'results',class:'classes',task:'assignments',news:'announcements',subject:'subjects'}[kind];
-    if(add){await rows(kind==='result'?sb.from(add).upsert(d):sb.from(add).insert(d));await load();say('Saved.')}
+    const add={result:'results',class:'classes',task:'assignments',news:'announcements',subject:'subjects',physical:'physical_classes'}[kind];
+    if(add){await rows(kind==='result'||kind==='physical'?sb.from(add).upsert(d):sb.from(add).insert(d));await load();say('Saved.')}
   }).finally(()=>btn.disabled=false)});
 document.addEventListener('change',e=>{if(e.target.matches('[data-show]'))e.target.closest('form').elements.pass.type=e.target.checked?'text':'password'});
 run(load);

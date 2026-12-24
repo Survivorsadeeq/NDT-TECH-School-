@@ -38,10 +38,11 @@ const input=(n,l,type='text',x='')=>`<label>${l}<input name="${n}" type="${type}
 const select=(n,l,opts)=>`<label>${l}<select name="${n}" required>${opts.map(o=>Array.isArray(o)?`<option value="${esc(o[0])}">${esc(o[1])}</option>`:`<option>${esc(o)}</option>`).join('')}</select></label>`;
 const form=(f,title,body,btn)=>`<form class="card" data-f="${f}"><h2>${title}</h2>${body}<button>${btn}</button></form>`;
 const tabs=list=>{nav.innerHTML=list.map(t=>`<button data-tab="${t}" ${t===tab?'aria-current="page"':''}>${icon(t)}${t}</button>`).join('');return `<h2>${icon(tab)}${tab}</h2>`};
-const P={Students:'M16 20v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 11a4 4 0 100-8 4 4 0 000 8M22 20v-1a4 4 0 00-3-3.8M16 3.2a4 4 0 010 7.6',Results:'M4 20V10M10 20V4M16 20v-7M22 20H2',Classes:'M3 6h12v12H3zM15 10l6-3v10l-6-3',Assignments:'M8 4H5v17h14V4h-3M8 2h8v4H8zM8 12h8M8 16h5',News:'M18 8a6 6 0 00-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 20a2 2 0 004 0'};
+const P={Subjects:'M4 5a2 2 0 012-2h14v15H6a2 2 0 00-2 2zM4 20a2 2 0 002 2h14v-4',Students:'M16 20v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 11a4 4 0 100-8 4 4 0 000 8M22 20v-1a4 4 0 00-3-3.8M16 3.2a4 4 0 010 7.6',Results:'M4 20V10M10 20V4M16 20v-7M22 20H2',Classes:'M3 6h12v12H3zM15 10l6-3v10l-6-3',Assignments:'M8 4H5v17h14V4h-3M8 2h8v4H8zM8 12h8M8 16h5',News:'M18 8a6 6 0 00-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 20a2 2 0 004 0'};
 const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const empty=(n,t)=>`<div class="card empty">${icon(n)}${t}</div>`;
 const nav=document.getElementById('nav');
+const subjects=async()=>(await rows(sb.from('subjects').select('*').order('name'))).map(x=>x.name);
 const rows=async q=>{const {data,error}=await q;if(error)throw error;return data};
 const fn=async body=>{const {data,error}=await sb.functions.invoke('accounts',{body});if(error){let m;try{m=(await error.context.json()).error}catch(e){}throw new Error(m||'Could not reach the server.')}return data};
 const grade=s=>s>=70?'A':s>=60?'B':s>=50?'C':s>=45?'D':s>=40?'E':'F';
@@ -71,7 +72,8 @@ async function render(){
 async function student(){
   let h=`<div class="hero"><span class="av">${esc(me.full_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><b>${esc(me.full_name)}</b>${esc(me.reg_no)} · ${esc(me.class_name)}</div></div>`;
   if(!me.approved)h+='<p class="note">The school has not approved your registration yet. Classes and assignments appear after approval.</p>';
-  h+=tabs(['Results','Classes','Assignments','News']);
+  h+=tabs(['Results','Subjects','Classes','Assignments','News']);
+  if(tab==='Subjects')h+=`<div class="card"><table>${(await subjects()).map(n=>`<tr><td>${esc(n)}</td></tr>`).join('')}</table></div>`;
   if(tab==='Results'){const r=await rows(sb.from('results').select('*').eq('student_id',me.id).order('term'));
     h+=!r.length?empty('Results','No results yet.'):`<div class="card"><table><tr><th>Term</th><th>Subject</th><th>Score</th><th>Grade</th></tr>${r.map(x=>`<tr><td>${esc(x.term)}</td><td>${esc(x.subject)}</td><td>${x.score}</td><td>${grade(x.score)}</td></tr>`).join('')}</table></div>`}
   if(tab==='Classes'){const c=await rows(sb.from('classes').select('*'));h+=c.map(x=>`<div class="card"><b>${esc(x.subject)}</b><br>${esc(x.platform)} · ${esc(x.schedule)}<br><a class="join" href="${esc(x.url)}" target="_blank" rel="noopener">Join class</a></div>`).join('')||empty('Classes','No online classes yet.')}
@@ -81,13 +83,15 @@ async function student(){
   return h;
 }
 async function staff(){
-  let h=tabs(['Students','Results','Classes','Assignments','News']);
+  let h=tabs(['Students','Results','Subjects','Classes','Assignments','News']);
+  const subs=await subjects();
+  if(tab==='Subjects')h+=form('subject','Add a subject',input('name','Subject name','text','minlength="2" maxlength="60"'),'Add subject')+`<div class="card"><table>${subs.map(n=>`<tr><td>${esc(n)}</td></tr>`).join('')}</table></div>`;
   const s=await rows(sb.from('profiles').select('*').eq('role','student').order('reg_no'));
   if(tab==='Students')h+=s.map(x=>`<div class="card"><b>${esc(x.full_name)}</b><br>${esc(x.reg_no)} · ${esc(x.class_name)} · ${esc(x.phone)}<br>${x.approved?'Approved':'Waiting for approval'}<br><button data-approve="${x.id}" data-v="${!x.approved}">${x.approved?'Remove approval':'Approve'}</button><button class="alt" data-reset="${x.id}">Reset password</button></div>`).join('')||empty('Students','No students yet.');
-  if(tab==='Results')h+=s.length?form('result','Post a result',select('student_id','Student',s.map(x=>[x.id,`${x.full_name} (${x.reg_no})`]))+input('term','Term and session','text','placeholder="1st Term 2026/2027"')+input('subject','Subject')+input('score','Score (0 to 100)','number','min="0" max="100"'),'Save result'):empty('Students','No students yet.');
-  if(tab==='Classes')h+=form('class','Add online class',select('class_name','Class',CLASSES)+input('subject','Subject')+select('platform','Platform',['Zoom','Google Classroom','Google Meet','Microsoft Teams'])+input('url','Class link (https://…)','url','pattern="https://.*"')+input('schedule','Day and time'),'Add class');
+  if(tab==='Results')h+=s.length?form('result','Post a result',select('student_id','Student',s.map(x=>[x.id,`${x.full_name} (${x.reg_no})`]))+input('term','Term and session','text','placeholder="1st Term 2026/2027"')+select('subject','Subject',subs)+input('score','Score (0 to 100)','number','min="0" max="100"'),'Save result'):empty('Students','No students yet.');
+  if(tab==='Classes')h+=form('class','Add online class',select('class_name','Class',CLASSES)+select('subject','Subject',subs)+select('platform','Platform',['Zoom','Google Classroom','Google Meet','Microsoft Teams'])+input('url','Class link (https://…)','url','pattern="https://.*"')+input('schedule','Day and time'),'Add class');
   if(tab==='Assignments'){const [a,sub]=await Promise.all([rows(sb.from('assignments').select('*').order('due')),rows(sb.from('submissions').select('*'))]);
-    h+=form('task','New assignment',select('class_name','Class',CLASSES)+input('subject','Subject')+input('question','Question')+input('due','Due date','date'),'Post assignment')+a.map(x=>`<div class="card"><b>${esc(x.class_name)} · ${esc(x.subject)}</b><br>${esc(x.question)}${sub.filter(y=>y.assignment_id===x.id).map(y=>`<p><b>${esc(s.find(p=>p.id===y.student_id)?.full_name)}</b>: ${esc(y.answer)}</p>`).join('')}</div>`).join('')}
+    h+=form('task','New assignment',select('class_name','Class',CLASSES)+select('subject','Subject',subs)+input('question','Question')+input('due','Due date','date'),'Post assignment')+a.map(x=>`<div class="card"><b>${esc(x.class_name)} · ${esc(x.subject)}</b><br>${esc(x.question)}${sub.filter(y=>y.assignment_id===x.id).map(y=>`<p><b>${esc(s.find(p=>p.id===y.student_id)?.full_name)}</b>: ${esc(y.answer)}</p>`).join('')}</div>`).join('')}
   if(tab==='News')h+=form('news','Announcement',input('message','Message'),'Publish');
   return h;
 }
@@ -112,7 +116,7 @@ app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset
       const r=await fn({action:'change',username:d.username,password:d.password});
       const {error}=await sb.auth.signInWithPassword({email:`${r.username}@${DOMAIN}`,password:d.password});if(error){await sb.auth.signOut();view='login'}await load()}
     if(kind==='answer'){await rows(sb.from('submissions').upsert({assignment_id:+d.id,student_id:me.id,answer:d.answer,updated_at:new Date().toISOString()}));await load();say('Answer saved.')}
-    const add={result:'results',class:'classes',task:'assignments',news:'announcements'}[kind];
+    const add={result:'results',class:'classes',task:'assignments',news:'announcements',subject:'subjects'}[kind];
     if(add){await rows(kind==='result'?sb.from(add).upsert(d):sb.from(add).insert(d));await load();say('Saved.')}
   }).finally(()=>btn.disabled=false)});
 document.addEventListener('change',e=>{if(e.target.matches('[data-show]'))e.target.closest('form').elements.pass.type=e.target.checked?'text':'password'});

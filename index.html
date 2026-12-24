@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NDT TECH School</title>
+<style>
+:root{--bg:#f1f4f9;--card:#fff;--fg:#10203a;--mute:#5d6b82;--line:#dde3ee;--acc:#1746a2;--on:#fff;--soft:#e8eefb;--note:#fff3cf;--bar:#0f2f6e}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#131c2e;--fg:#e8edf7;--mute:#9aa8c0;--line:#26324a;--acc:#8fb1ff;--on:#0b1a3a;--soft:#1c2946;--note:#3a3218;--bar:#14213d;color-scheme:dark}}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bar);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px}
+header>div{max-width:640px;margin:auto;display:flex;align-items:center;gap:10px}header b{display:block;font-size:17px;line-height:1.2}header small{opacity:.8}
+header .i{width:30px;height:30px}#out{margin:0 0 0 auto;background:transparent;border-color:#ffffff66;color:#fff;padding:8px 10px}
+.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{max-width:640px;margin:auto;padding:16px 16px 96px}h2{font-size:17px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;overflow-wrap:anywhere;box-shadow:0 2px 8px #0f2f6e0d;overflow-x:auto}
+.note{background:var(--note);padding:10px 14px;border-radius:12px}
+.hero{display:flex;gap:14px;align-items:center;background:var(--acc);color:var(--on);border-radius:18px;padding:18px}
+.hero b{font-size:18px;display:block}.av{width:52px;height:52px;flex:none;border-radius:50%;background:#ffffff33;display:grid;place-items:center;font-weight:700;font-size:18px}
+.empty{text-align:center;color:var(--mute);padding:28px}.empty .i{width:40px;height:40px;display:block;margin:0 auto 8px}
+label{display:block;margin:10px 0 0;color:var(--mute);font-size:13px}
+input,select,textarea{display:block;width:100%;margin-top:4px;padding:12px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
+button{font:inherit;font-weight:600;padding:11px 16px;border-radius:10px;border:1px solid var(--acc);background:var(--acc);color:var(--on);margin:10px 6px 0 0;cursor:pointer}
+button.alt{background:transparent;color:var(--acc)}button:disabled{opacity:.6}form>button{width:100%}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(env(safe-area-inset-bottom,0px) + 4px)}
+nav button{flex:1;max-width:128px;min-width:0;margin:0;padding:6px 2px;border:0;background:transparent;color:var(--mute);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button[aria-current]{color:var(--acc);background:var(--soft)}
+a{color:var(--acc)}a.join{display:inline-block;margin-top:10px;background:var(--acc);color:var(--on);padding:9px 18px;border-radius:10px;text-decoration:none;font-weight:600}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+</style></head><body><header><div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11.5V17c3.5 2.5 8.5 2.5 12 0v-5.5M22 9v6"/></svg><span><b>NDT TECH School</b><small>Student portal</small></span><button id="out" data-out hidden>Log out</button></div></header><main><div id="msg" role="alert"></div><div id="app">Loading…</div></main><nav id="nav" aria-label="Menu" hidden></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const CLASSES=['JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3']; // edit to match the school
+const DOMAIN='students.ndttech.invalid';
+const sb=supabase.createClient('https://uykqlkznaqxagpsrvalx.supabase.co','sb_publishable_phFljOJY8M1RX9t0eUx_Ow_cGFlF3vY');
+const app=document.getElementById('app');
+let view='login',me=null,tab='',slip=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>{document.getElementById('msg').innerHTML=t?`<p class="note">${esc(t)}</p>`:''};
+const input=(n,l,type='text',x='')=>`<label>${l}<input name="${n}" type="${type}" required ${x}></label>`;
+const select=(n,l,opts)=>`<label>${l}<select name="${n}" required>${opts.map(o=>Array.isArray(o)?`<option value="${esc(o[0])}">${esc(o[1])}</option>`:`<option>${esc(o)}</option>`).join('')}</select></label>`;
+const form=(f,title,body,btn)=>`<form class="card" data-f="${f}"><h2>${title}</h2>${body}<button>${btn}</button></form>`;
+const tabs=list=>{nav.innerHTML=list.map(t=>`<button data-tab="${t}" ${t===tab?'aria-current="page"':''}>${icon(t)}${t}</button>`).join('');return `<h2>${icon(tab)}${tab}</h2>`};
+const P={Students:'M16 20v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 11a4 4 0 100-8 4 4 0 000 8M22 20v-1a4 4 0 00-3-3.8M16 3.2a4 4 0 010 7.6',Results:'M4 20V10M10 20V4M16 20v-7M22 20H2',Classes:'M3 6h12v12H3zM15 10l6-3v10l-6-3',Assignments:'M8 4H5v17h14V4h-3M8 2h8v4H8zM8 12h8M8 16h5',News:'M18 8a6 6 0 00-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 20a2 2 0 004 0'};
+const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const empty=(n,t)=>`<div class="card empty">${icon(n)}${t}</div>`;
+const nav=document.getElementById('nav');
+const rows=async q=>{const {data,error}=await q;if(error)throw error;return data};
+const fn=async body=>{const {data,error}=await sb.functions.invoke('accounts',{body});if(error){let m;try{m=(await error.context.json()).error}catch(e){}throw new Error(m||'Could not reach the server.')}return data};
+const grade=s=>s>=70?'A':s>=60?'B':s>=50?'C':s>=45?'D':s>=40?'E':'F';
+
+async function load(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){me=null;if(!['register','slip'].includes(view))view='login';return render()}
+  me=(await rows(sb.from('profiles').select('*').eq('id',session.user.id)))[0];
+  if(!me){await sb.auth.signOut();say('This account has no school profile.');view='login';return render()}
+  if(me.role==='staff'){view='staff';tab=tab||'Students'}else if(me.must_change)view='change';else{view='dash';tab=tab||'Results'}
+  await render();
+}
+async function render(){
+  let h='';
+  if(view==='login')h=form('login','Log in',input('user','Username (staff: email)','text','autocapitalize="none" autocomplete="username"')+input('pass','Password','password','autocomplete="current-password"'),'Log in')+'<button class="alt" data-go="register">New student? Register</button>';
+  if(view==='register')h=form('register','Student registration',input('full_name','Full name')+select('class_name','Class',CLASSES)+input('phone','Parent or guardian phone','tel'),'Register')+'<button class="alt" data-go="login">Back</button>';
+  if(view==='slip')h=`<div class="card"><h2>Registration complete</h2><p>Write these down now. They are shown only once.</p><table><tr><th>Registration no.</th><td>${esc(slip.reg_no)}</td></tr><tr><th>Username</th><td>${esc(slip.username)}</td></tr><tr><th>Default password</th><td>${esc(slip.password)}</td></tr></table><button data-go="login">Go to log in</button></div>`;
+  if(view==='change')h=form('change','Set your own username and password',input('username','New username','text','autocapitalize="none" pattern="[A-Za-z0-9._]{4,20}"')+input('password','New password (8 or more characters)','password','minlength="8"')+input('repeat','Repeat new password','password'),'Save and continue');
+  if(view==='dash')h=await student();
+  if(view==='staff')h=await staff();
+  app.innerHTML=h;
+  nav.hidden=!['dash','staff'].includes(view);
+  document.getElementById('out').hidden=!['dash','staff','change'].includes(view);
+}
+async function student(){
+  let h=`<div class="hero"><span class="av">${esc(me.full_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><b>${esc(me.full_name)}</b>${esc(me.reg_no)} · ${esc(me.class_name)}</div></div>`;
+  if(!me.approved)h+='<p class="note">The school has not approved your registration yet. Classes and assignments appear after approval.</p>';
+  h+=tabs(['Results','Classes','Assignments','News']);
+  if(tab==='Results'){const r=await rows(sb.from('results').select('*').eq('student_id',me.id).order('term'));
+    h+=!r.length?empty('Results','No results yet.'):`<div class="card"><table><tr><th>Term</th><th>Subject</th><th>Score</th><th>Grade</th></tr>${r.map(x=>`<tr><td>${esc(x.term)}</td><td>${esc(x.subject)}</td><td>${x.score}</td><td>${grade(x.score)}</td></tr>`).join('')}</table></div>`}
+  if(tab==='Classes'){const c=await rows(sb.from('classes').select('*'));h+=c.map(x=>`<div class="card"><b>${esc(x.subject)}</b><br>${esc(x.platform)} · ${esc(x.schedule)}<br><a class="join" href="${esc(x.url)}" target="_blank" rel="noopener">Join class</a></div>`).join('')||empty('Classes','No online classes yet.')}
+  if(tab==='Assignments'){const [a,s]=await Promise.all([rows(sb.from('assignments').select('*').order('due')),rows(sb.from('submissions').select('*').eq('student_id',me.id))]);
+    h+=a.map(x=>{const mine=s.find(y=>y.assignment_id===x.id);return form('answer',esc(x.subject),`<p>${esc(x.question)}<br>Due ${esc(x.due)}</p><input type="hidden" name="id" value="${x.id}"><label>Your answer<textarea name="answer" rows="4" maxlength="5000" required>${esc(mine?.answer)}</textarea></label>`,mine?'Update answer':'Submit')}).join('')||empty('Assignments','No assignments yet.')}
+  if(tab==='News'){const n=await rows(sb.from('announcements').select('*').order('created_at',{ascending:false}));h+=n.map(x=>`<div class="card">${esc(x.message)}</div>`).join('')||empty('News','No announcements yet.')}
+  return h;
+}
+async function staff(){
+  let h=tabs(['Students','Results','Classes','Assignments','News']);
+  const s=await rows(sb.from('profiles').select('*').eq('role','student').order('reg_no'));
+  if(tab==='Students')h+=s.map(x=>`<div class="card"><b>${esc(x.full_name)}</b><br>${esc(x.reg_no)} · ${esc(x.class_name)} · ${esc(x.phone)}<br>${x.approved?'Approved':'Waiting for approval'}<br><button data-approve="${x.id}" data-v="${!x.approved}">${x.approved?'Remove approval':'Approve'}</button><button class="alt" data-reset="${x.id}">Reset password</button></div>`).join('')||empty('Students','No students yet.');
+  if(tab==='Results')h+=s.length?form('result','Post a result',select('student_id','Student',s.map(x=>[x.id,`${x.full_name} (${x.reg_no})`]))+input('term','Term and session','text','placeholder="1st Term 2026/2027"')+input('subject','Subject')+input('score','Score (0 to 100)','number','min="0" max="100"'),'Save result'):empty('Students','No students yet.');
+  if(tab==='Classes')h+=form('class','Add online class',select('class_name','Class',CLASSES)+input('subject','Subject')+select('platform','Platform',['Zoom','Google Classroom','Google Meet','Microsoft Teams'])+input('url','Class link (https://…)','url','pattern="https://.*"')+input('schedule','Day and time'),'Add class');
+  if(tab==='Assignments'){const [a,sub]=await Promise.all([rows(sb.from('assignments').select('*').order('due')),rows(sb.from('submissions').select('*'))]);
+    h+=form('task','New assignment',select('class_name','Class',CLASSES)+input('subject','Subject')+input('question','Question')+input('due','Due date','date'),'Post assignment')+a.map(x=>`<div class="card"><b>${esc(x.class_name)} · ${esc(x.subject)}</b><br>${esc(x.question)}${sub.filter(y=>y.assignment_id===x.id).map(y=>`<p><b>${esc(s.find(p=>p.id===y.student_id)?.full_name)}</b>: ${esc(y.answer)}</p>`).join('')}</div>`).join('')}
+  if(tab==='News')h+=form('news','Announcement',input('message','Message'),'Publish');
+  return h;
+}
+const run=async f=>{say('');try{await f()}catch(e){say(e.message||'Something went wrong.')}};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('form'))return;const d=b.dataset;
+  run(async()=>{if(d.go){view=d.go;await render()}
+    else if(d.tab){tab=d.tab;await load()}
+    else if('out'in d){await sb.auth.signOut();view='login';tab='';await load()}
+    else if(d.approve){await rows(sb.from('profiles').update({approved:d.v==='true'}).eq('id',d.approve));await load()}
+    else if(d.reset&&b.textContent==='Reset password')b.textContent='Tap again to confirm';
+    else if(d.reset){const r=await fn({action:'reset',student_id:d.reset});say(`New default password for ${r.username}: ${r.password}`);await load()}})});
+app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset.f,d=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('button');btn.disabled=true;
+  run(async()=>{
+    if(kind==='login'){const u=d.user.trim().toLowerCase();const {error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:`${u}@${DOMAIN}`,password:d.pass});if(error)throw new Error('Wrong username or password.');tab='';await load()}
+    if(kind==='register'){slip=await fn({action:'register',...d});view='slip';await render()}
+    if(kind==='change'){if(d.password!==d.repeat)throw new Error('The two passwords do not match.');
+      const r=await fn({action:'change',username:d.username,password:d.password});
+      const {error}=await sb.auth.signInWithPassword({email:`${r.username}@${DOMAIN}`,password:d.password});if(error){await sb.auth.signOut();view='login'}await load()}
+    if(kind==='answer'){await rows(sb.from('submissions').upsert({assignment_id:+d.id,student_id:me.id,answer:d.answer,updated_at:new Date().toISOString()}));await load();say('Answer saved.')}
+    const add={result:'results',class:'classes',task:'assignments',news:'announcements'}[kind];
+    if(add){await rows(kind==='result'?sb.from(add).upsert(d):sb.from(add).insert(d));await load();say('Saved.')}
+  }).finally(()=>btn.disabled=false)});
+run(load);
+</script></body></html>

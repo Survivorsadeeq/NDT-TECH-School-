@@ -66,9 +66,9 @@ async function render(){
   if(view==='login')h=`<button class="${staffMode?'alt':''}" data-mode="student">Student</button><button class="${staffMode?'':'alt'}" data-mode="staff">Staff</button>`+(staffMode
     ?form('login','Staff log in',input('user','Staff email','email','autocomplete="username"')+input('pass','Password','password','autocomplete="current-password"'),'Log in')
     :form('login','Student log in',input('user','Username or registration number','text','autocapitalize="none" autocorrect="off" autocomplete="username"')+input('pass','Password','password','autocomplete="current-password"')+'<label><input type="checkbox" data-show style="display:inline;width:auto"> Show password</label>','Log in')+'<div class="card"><h2>New student?</h2>Create your account first.<br><button data-go="register">Register now</button></div>')+'<p><a href="/privacy.html">Privacy policy and account deletion</a></p>';
-  if(view==='register')h=form('register','Student registration',input('full_name','Full name')+select('class_name','Course',CLASSES)+input('phone','Parent or guardian phone','tel'),'Register')+'<button class="alt" data-go="login">Back</button>';
+  if(view==='register')h=form('register','Student registration',input('first_name','First name','text','maxlength="30"')+'<label>Second name (optional)<input name="middle_name" maxlength="30"></label>'+input('last_name','Last name (surname)','text','maxlength="30"')+select('sex','Sex',[['','Select'],['Male','Male'],['Female','Female']])+input('date_of_birth','Date of birth','date')+input('email','Email address','email','autocapitalize="none"')+input('phone','Phone number','tel')+input('address','Home address','text','maxlength="200"')+input('guardian_name','Parent or guardian name','text','maxlength="80"')+input('guardian_phone','Parent or guardian phone','tel')+select('class_name','Course',CLASSES),'Register')+'<button class="alt" data-go="login">Back</button>';
   if(view==='slip')h=`<div class="card"><h2>Registration complete</h2><p>Write these down now. They are shown only once.</p><table><tr><th>Registration no.</th><td>${esc(slip.reg_no)}</td></tr><tr><th>Username</th><td>${esc(slip.username)}</td></tr><tr><th>Default password</th><td>${esc(slip.password)}</td></tr></table><button data-first>Log in now</button></div>`;
-  if(view==='change')h=form('change','Set your own username and password',input('username','New username','text','autocapitalize="none" pattern="[A-Za-z0-9._]{4,20}"')+input('password','New password (8 or more characters)','password','minlength="8"')+input('repeat','Repeat new password','password'),'Save and continue');
+  if(view==='change')h=form('change','Set your own username and password',input('username','New username','text','autocapitalize="none" pattern="[A-Za-z0-9._]{4,20}"')+input('password','New password (8 or more, with letters and numbers)','password','minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"')+input('repeat','Repeat new password','password'),'Save and continue');
   if(view==='dash')h=await student();
   if(view==='staff')h=await staff();
   app.innerHTML=h;
@@ -94,7 +94,7 @@ async function staff(){
   if(tab==='Subjects')h+=form('subject','Add a subject',input('name','Subject name','text','minlength="2" maxlength="60"'),'Add subject')+`<div class="card"><table>${subs.map(n=>`<tr><td>${esc(n)}</td></tr>`).join('')}</table></div>`;
   if(tab==='Subjects')h+=await curriculum(false);
   const s=await rows(sb.from('profiles').select('*').eq('role','student').order('reg_no'));
-  if(tab==='Students')h+=s.map(x=>`<div class="card"><b>${esc(x.full_name)}</b><br>${esc(x.reg_no)} · ${esc(x.class_name)} · ${esc(x.phone)}<br>${x.approved?'Approved':'Waiting for approval'}<br><button data-approve="${x.id}" data-v="${!x.approved}">${x.approved?'Remove approval':'Approve'}</button><button class="alt" data-reset="${x.id}">Reset password</button></div>`).join('')||empty('Students','No students yet.');
+  if(tab==='Students')h+=s.map(x=>`<div class="card"><b>${esc(x.full_name)}</b><br>${esc(x.reg_no)} · ${esc(x.class_name)} · ${esc(x.phone)}<br>${x.sex?`${esc(x.sex)} · Born ${esc(x.date_of_birth)}<br>${esc(x.email)}<br>${esc(x.address)}<br>Guardian: ${esc(x.guardian_name)}<br>`:''}${x.approved?'Approved':'Waiting for approval'}<br><button data-approve="${x.id}" data-v="${!x.approved}">${x.approved?'Remove approval':'Approve'}</button><button class="alt" data-reset="${x.id}">Reset password</button></div>`).join('')||empty('Students','No students yet.');
   if(tab==='Results')h+=s.length?form('result','Post a result',select('student_id','Student',s.map(x=>[x.id,`${x.full_name} (${x.reg_no})`]))+input('term','Term and session','text','placeholder="1st Term 2026/2027"')+select('subject','Subject',subs)+input('score','Score (0 to 100)','number','min="0" max="100"'),'Save result'):empty('Students','No students yet.');
   if(tab==='Classes')h+=form('physical','Weekly physical class',select('class_name','Course',CLASSES)+select('subject','Subject',subs)+select('day','Day',DAYS)+input('start_time','Start time','time')+input('venue','Venue (room or lab)'),'Save class')+await timetable(true)+form('class','Add online class',select('class_name','Course',CLASSES)+select('subject','Subject',subs)+select('platform','Platform',['Zoom','Google Classroom','Google Meet','Microsoft Teams'])+input('url','Class link (https://…)','url','pattern="https://.*"')+input('schedule','Day and time'),'Add class');
   if(tab==='Assignments'){const [a,sub]=await Promise.all([rows(sb.from('assignments').select('*').order('due')),rows(sb.from('submissions').select('*'))]);
@@ -115,7 +115,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset.f,d=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('button');btn.disabled=true;
   run(async()=>{
     if(kind==='login'){let u=d.user.trim().toLowerCase(),pw=d.pass;
-      const reg=u.match(/^ndt\/\d{4}\/(\d+)$/);if(reg)u='ndt'+reg[1];
+      const reg=u.match(/^ndt\/(?:[a-z]{3}\/)?\d{4}\/(\d+)$/);if(reg)u='ndt'+reg[1];
       if(/^ndt-/i.test(pw.trim()))pw='NDT-'+pw.trim().slice(4).toLowerCase();
       const {error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:`${u}@${DOMAIN}`,password:pw});if(error)throw new Error('Wrong username or password.');tab='';await load()}
     if(kind==='register'){slip=await fn({action:'register',...d});view='slip';await render()}
@@ -127,5 +127,12 @@ app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset
     if(add){await rows(kind==='result'||kind==='physical'?sb.from(add).upsert(d):sb.from(add).insert(d));await load();say('Saved.')}
   }).finally(()=>btn.disabled=false)});
 document.addEventListener('change',e=>{if(e.target.matches('[data-show]'))e.target.closest('form').elements.pass.type=e.target.checked?'text':'password'});
-run(load);
+// log out after 15 minutes without activity, including time the app was closed
+const IDLE=15*60*1000;
+const touch=()=>{try{localStorage.setItem('ndt-last',Date.now())}catch(e){}};
+const expired=()=>{try{const t=+localStorage.getItem('ndt-last');return t>0&&Date.now()-t>IDLE}catch(e){return false}};
+const lock=async()=>{if(!me||!expired())return;await sb.auth.signOut();view='login';tab='';await load();say('You were logged out after 15 minutes of inactivity.')};
+['pointerdown','keydown'].forEach(n=>document.addEventListener(n,()=>{if(!expired())touch()},true));
+setInterval(lock,30000);
+run(async()=>{if(expired())await sb.auth.signOut();touch();await load()});
 </script></body></html>

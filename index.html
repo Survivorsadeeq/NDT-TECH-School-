@@ -31,7 +31,7 @@ const CLASSES=['JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3']; // edit to match t
 const DOMAIN='students.ndttech.invalid';
 const sb=supabase.createClient('https://uykqlkznaqxagpsrvalx.supabase.co','sb_publishable_phFljOJY8M1RX9t0eUx_Ow_cGFlF3vY');
 const app=document.getElementById('app');
-let view='login',me=null,tab='',slip=null;
+let view='login',me=null,tab='',slip=null,staffMode=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const say=t=>{document.getElementById('msg').innerHTML=t?`<p class="note">${esc(t)}</p>`:''};
 const input=(n,l,type='text',x='')=>`<label>${l}<input name="${n}" type="${type}" required ${x}></label>`;
@@ -56,9 +56,11 @@ async function load(){
 }
 async function render(){
   let h='';
-  if(view==='login')h=form('login','Log in',input('user','Username (staff: email)','text','autocapitalize="none" autocomplete="username"')+input('pass','Password','password','autocomplete="current-password"'),'Log in')+'<button class="alt" data-go="register">New student? Register</button>';
+  if(view==='login')h=`<button class="${staffMode?'alt':''}" data-mode="student">Student</button><button class="${staffMode?'':'alt'}" data-mode="staff">Staff</button>`+(staffMode
+    ?form('login','Staff log in',input('user','Staff email','email','autocomplete="username"')+input('pass','Password','password','autocomplete="current-password"'),'Log in')
+    :form('login','Student log in',input('user','Username or registration number','text','autocapitalize="none" autocorrect="off" autocomplete="username"')+input('pass','Password','password','autocomplete="current-password"')+'<label><input type="checkbox" data-show style="display:inline;width:auto"> Show password</label>','Log in')+'<div class="card"><h2>New student?</h2>Create your account first.<br><button data-go="register">Register now</button></div>');
   if(view==='register')h=form('register','Student registration',input('full_name','Full name')+select('class_name','Class',CLASSES)+input('phone','Parent or guardian phone','tel'),'Register')+'<button class="alt" data-go="login">Back</button>';
-  if(view==='slip')h=`<div class="card"><h2>Registration complete</h2><p>Write these down now. They are shown only once.</p><table><tr><th>Registration no.</th><td>${esc(slip.reg_no)}</td></tr><tr><th>Username</th><td>${esc(slip.username)}</td></tr><tr><th>Default password</th><td>${esc(slip.password)}</td></tr></table><button data-go="login">Go to log in</button></div>`;
+  if(view==='slip')h=`<div class="card"><h2>Registration complete</h2><p>Write these down now. They are shown only once.</p><table><tr><th>Registration no.</th><td>${esc(slip.reg_no)}</td></tr><tr><th>Username</th><td>${esc(slip.username)}</td></tr><tr><th>Default password</th><td>${esc(slip.password)}</td></tr></table><button data-first>Log in now</button></div>`;
   if(view==='change')h=form('change','Set your own username and password',input('username','New username','text','autocapitalize="none" pattern="[A-Za-z0-9._]{4,20}"')+input('password','New password (8 or more characters)','password','minlength="8"')+input('repeat','Repeat new password','password'),'Save and continue');
   if(view==='dash')h=await student();
   if(view==='staff')h=await staff();
@@ -91,7 +93,9 @@ async function staff(){
 }
 const run=async f=>{say('');try{await f()}catch(e){say(e.message||'Something went wrong.')}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('form'))return;const d=b.dataset;
-  run(async()=>{if(d.go){view=d.go;await render()}
+  run(async()=>{if(d.mode){staffMode=d.mode==='staff';await render()}
+    else if('first'in d){const {error}=await sb.auth.signInWithPassword({email:`${slip.username}@${DOMAIN}`,password:slip.password});if(error)throw new Error('Could not log in: '+error.message);tab='';await load()}
+    else if(d.go){view=d.go;await render()}
     else if(d.tab){tab=d.tab;await load()}
     else if('out'in d){await sb.auth.signOut();view='login';tab='';await load()}
     else if(d.approve){await rows(sb.from('profiles').update({approved:d.v==='true'}).eq('id',d.approve));await load()}
@@ -99,7 +103,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
     else if(d.reset){const r=await fn({action:'reset',student_id:d.reset});say(`New default password for ${r.username}: ${r.password}`);await load()}})});
 app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset.f,d=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('button');btn.disabled=true;
   run(async()=>{
-    if(kind==='login'){const u=d.user.trim().toLowerCase();const {error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:`${u}@${DOMAIN}`,password:d.pass});if(error)throw new Error('Wrong username or password.');tab='';await load()}
+    if(kind==='login'){let u=d.user.trim().toLowerCase(),pw=d.pass;
+      const reg=u.match(/^ndt\/\d{4}\/(\d+)$/);if(reg)u='ndt'+reg[1];
+      if(/^ndt-/i.test(pw.trim()))pw='NDT-'+pw.trim().slice(4).toLowerCase();
+      const {error}=await sb.auth.signInWithPassword({email:u.includes('@')?u:`${u}@${DOMAIN}`,password:pw});if(error)throw new Error('Wrong username or password.');tab='';await load()}
     if(kind==='register'){slip=await fn({action:'register',...d});view='slip';await render()}
     if(kind==='change'){if(d.password!==d.repeat)throw new Error('The two passwords do not match.');
       const r=await fn({action:'change',username:d.username,password:d.password});
@@ -108,5 +115,6 @@ app.addEventListener('submit',e=>{e.preventDefault();const kind=e.target.dataset
     const add={result:'results',class:'classes',task:'assignments',news:'announcements'}[kind];
     if(add){await rows(kind==='result'?sb.from(add).upsert(d):sb.from(add).insert(d));await load();say('Saved.')}
   }).finally(()=>btn.disabled=false)});
+document.addEventListener('change',e=>{if(e.target.matches('[data-show]'))e.target.closest('form').elements.pass.type=e.target.checked?'text':'password'});
 run(load);
 </script></body></html>
